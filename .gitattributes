@@ -1,0 +1,21 @@
+# Line endings: LF in git and in the working folder, on every machine (#23). Git detects text; these rules are
+# the exceptions and the files it must never convert.
+* text=auto eol=lf
+
+# cmd.exe needs CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# The pre-commit hook runs under sh.
+tools/hooks/* text eol=lf
+
+# Binary: never converted, never diffed as text.
+*.png binary
+*.ico binary
+*.ttf binary
+*.wav binary
+*.ogg binary
+*.exe binary
+*.dll binary
+*.lib binary
+*.zip binary

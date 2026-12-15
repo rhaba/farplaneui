@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Sculpted Gold — Mission locked</title>
+  <defs>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbe0"/>
+      <stop offset="28%" stop-color="#ffde6b"/>
+      <stop offset="65%" stop-color="#e39e29"/>
+      <stop offset="100%" stop-color="#75400d"/>
+    </linearGradient>
+    <linearGradient id="silverGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="30%" stop-color="#dfe5ee"/>
+      <stop offset="68%" stop-color="#9aa2af"/>
+      <stop offset="100%" stop-color="#454b55"/>
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e0ffec"/>
+      <stop offset="45%" stop-color="#38e878"/>
+      <stop offset="100%" stop-color="#0b662b"/>
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e0f4ff"/>
+      <stop offset="45%" stop-color="#38a6ff"/>
+      <stop offset="100%" stop-color="#0a4088"/>
+    </linearGradient>
+    <linearGradient id="crimsonGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c82030"/>
+      <stop offset="50%" stop-color="#8c0d19"/>
+      <stop offset="100%" stop-color="#48050b"/>
+    </linearGradient>
+  </defs>
+  <path d="M 64.0,10.5 L 74.4,27.4 L 91.0,19.2 L 92.3,37.7 L 109.5,39.8 L 102.6,55.6 L 115.0,66.0 L 102.6,76.4 L 106.9,90.8 L 92.3,94.3 L 88.0,107.6 L 74.4,104.6 L 64.0,112.5 L 53.6,104.6 L 40.0,107.6 L 35.7,94.3 L 21.1,90.8 L 25.4,76.4 L 13.0,66.0 L 25.4,55.6 L 18.5,39.7 L 35.7,37.7 L 37.0,19.2 L 53.6,27.4 Z" fill="url(#silverGrad)" stroke="#242830" stroke-width="5.2" stroke-linejoin="round"/>
+  <path d="M 64 37.5 A 28.5 28.5 0 1 0 64 94.5 A 28.5 28.5 0 1 0 64 37.5 Z" fill="#2d323c" stroke="#242830" stroke-width="1.6"/>
+  <g transform="translate(0.0 2.0)">
+    <path d="M56.2 59 V54.2 A7.8 7.8 0 0 1 71.8 54.2 V59" fill="none" stroke="#242830" stroke-width="6.2"/>
+    <path d="M56.2 59 V54.2 A7.8 7.8 0 0 1 71.8 54.2 V59" fill="none" stroke="url(#silverGrad)" stroke-width="3.2"/>
+    <rect x="52.5" y="59.2" width="23" height="19.6" rx="2.6" fill="url(#silverGrad)" stroke="#242830" stroke-width="1.8"/>
+    <circle cx="64" cy="67.8" r="2.8" fill="#12151c"/>
+    <rect x="62.4" y="67.8" width="3.2" height="5.8" rx="1.2" fill="#12151c"/>
+  </g>
+</svg>

@@ -1,0 +1,124 @@
+{
+  "about": "Unified Ember Glass chrome. Straight (non-premultiplied) RGBA. Bind the @2x texture when UI scale >= 1.5 and keep the destination size in logical pixels. Load through TextureCache::File from resourceDir + \"ember_dock\\\\textures\\\\\" (VERIFY).",
+  "slice": {
+    "glass_panel_9slice.png": {
+      "w": 32,
+      "h": 32,
+      "slice": 11,
+      "radius": 8,
+      "path": "textures/"
+    },
+    "glass_panel_deep_9slice.png": {
+      "w": 32,
+      "h": 32,
+      "slice": 11,
+      "radius": 8,
+      "path": "textures/"
+    },
+    "glass_pill_9slice.png": {
+      "w": 32,
+      "h": 26,
+      "slice": 13,
+      "radius": 13,
+      "path": "textures/"
+    },
+    "rim_9slice.png": {
+      "w": 32,
+      "h": 32,
+      "slice": 11,
+      "radius": 8,
+      "path": "textures/",
+      "note": "Rim + sheen + inner shadow only; draw the body as a vector gradient (AddRectFilledMultiColor has no rounding \u2014 VERIFY DX8 9-slice path)."
+    },
+    "input_9slice.png": {
+      "w": 64,
+      "h": 28,
+      "slice": 14,
+      "radius": 14,
+      "path": "textures/chrome/"
+    },
+    "tooltip_9slice.png": {
+      "w": 48,
+      "h": 48,
+      "slice": 12,
+      "radius": 8,
+      "path": "textures/chrome/"
+    },
+    "dropdown_9slice.png": {
+      "w": 64,
+      "h": 28,
+      "slice": 10,
+      "radius": 8,
+      "path": "textures/chrome/"
+    },
+    "dropdown_menu_9slice.png": {
+      "w": 64,
+      "h": 64,
+      "slice": 12,
+      "radius": 8,
+      "path": "textures/chrome/"
+    },
+    "edge_tab_l.png": {
+      "w": 20,
+      "h": 256,
+      "slice_y": 20,
+      "note": "Vertical 9-slice (caps 20 px). Left-edge dock tab, rounded on the inner (right) side, ember grip pip at mid-height."
+    },
+    "edge_tab_r.png": {
+      "w": 20,
+      "h": 256,
+      "slice_y": 20,
+      "note": "Mirror of edge_tab_l."
+    },
+    "scrollbar_track.png": {
+      "w": 8,
+      "h": 32,
+      "slice_y": 4
+    },
+    "scrollbar_thumb.png": {
+      "w": 8,
+      "h": 24,
+      "slice_y": 6
+    }
+  },
+  "files_root": [
+    "glass_panel_9slice.png",
+    "glass_panel_deep_9slice.png",
+    "glass_pill_9slice.png",
+    "rim_9slice.png",
+    "slot_empty.png",
+    "slot_filled.png",
+    "pill_track_16.png",
+    "pill_track_8.png",
+    "pill_fill_white_16.png",
+    "pill_fill_white_8.png",
+    "pill_fill_brass_8.png",
+    "glow_soft.png"
+  ],
+  "files_chrome": [
+    "check_off_disabled.png",
+    "check_off_hover.png",
+    "check_off_normal.png",
+    "check_on_disabled.png",
+    "check_on_hover.png",
+    "check_on_normal.png",
+    "chevron_down.png",
+    "divider_v.png",
+    "dropdown_9slice.png",
+    "dropdown_item_hover.png",
+    "dropdown_menu_9slice.png",
+    "edge_tab_l.png",
+    "edge_tab_r.png",
+    "glow_soft.png",
+    "input_9slice.png",
+    "scrollbar_thumb.png",
+    "scrollbar_track.png",
+    "slider_fill.png",
+    "slider_grab.png",
+    "slider_track.png",
+    "tab_active.png",
+    "tab_idle.png",
+    "tooltip_9slice.png",
+    "zone_sep.png"
+  ]
+}

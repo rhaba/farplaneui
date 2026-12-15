@@ -1,0 +1,22 @@
+# FFXI weather id -> icon (ids from memory - VERIFY against game/Ashita resources)
+# files: wx_<name>_{14,16}.png and wx_<name>_{14,16}@2x.png ; intensity 2 = double weather (glow + corner pip)
+0	clear	element=clear	intensity=1	wx_clear_16.png
+1	sunshine	element=sun	intensity=1	wx_sunshine_16.png
+2	clouds	element=cloud	intensity=1	wx_clouds_16.png
+3	fog	element=fog	intensity=1	wx_fog_16.png
+4	hot_spell	element=fire	intensity=1	wx_hot_spell_16.png
+5	heat_wave	element=fire	intensity=2	wx_heat_wave_16.png
+6	rain	element=water	intensity=1	wx_rain_16.png
+7	squall	element=water	intensity=2	wx_squall_16.png
+8	dust_storm	element=earth	intensity=1	wx_dust_storm_16.png
+9	sand_storm	element=earth	intensity=2	wx_sand_storm_16.png
+10	wind	element=wind	intensity=1	wx_wind_16.png
+11	gales	element=wind	intensity=2	wx_gales_16.png
+12	snow	element=ice	intensity=1	wx_snow_16.png
+13	blizzard	element=ice	intensity=2	wx_blizzard_16.png
+14	thunder	element=thunder	intensity=1	wx_thunder_16.png
+15	thunderstorms	element=thunder	intensity=2	wx_thunderstorms_16.png
+16	auroras	element=light	intensity=1	wx_auroras_16.png
+17	stellar_glare	element=light	intensity=2	wx_stellar_glare_16.png
+18	gloom	element=dark	intensity=1	wx_gloom_16.png
+19	darkness	element=dark	intensity=2	wx_darkness_16.png

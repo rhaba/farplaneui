@@ -1,0 +1,33 @@
+#!/bin/sh
+# Builds and tests what is being committed (tools/check.ps1). Enable once per clone:
+#     git config core.hooksPath tools/hooks
+#
+# Unstaged changes to tracked files are set aside first, so the check sees the staged files only (a commit that
+# holds half a change fails here), then put back exactly: index and working tree. Untracked files are left alone.
+
+set -u
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+
+stashed=0
+if ! git diff --quiet; then
+    git stash push --keep-index --quiet -m "pre-commit: unstaged changes" || { echo "pre-commit: could not set unstaged changes aside" >&2; exit 1; }
+    stashed=1
+fi
+
+restore() {
+    if [ "$stashed" = 1 ]; then
+        # The working tree equals the index here (--keep-index); reset it, then bring both back from the stash.
+        git reset --hard --quiet && git stash pop --index --quiet ||
+            echo "pre-commit: could not put unstaged changes back; they are in 'git stash list'" >&2
+        stashed=0
+    fi
+}
+trap restore EXIT INT TERM
+
+pwsh -NoProfile -File tools/check.ps1
+status=$?
+if [ "$status" -ne 0 ]; then
+    echo "pre-commit: the build or a test failed for the staged files (see above)" >&2
+fi
+exit "$status"

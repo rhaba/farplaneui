@@ -1,0 +1,33 @@
+# FarplaneUI internal repo: source, assets, tools and the Ashita SDK only.
+
+# Build output and packaged builds (test builds go up as GitHub releases instead)
+/out/
+/bin/
+/dist/
+
+# Ashita: only the plugin SDK is needed to build
+/Ashita/*
+!/Ashita/plugins/
+/Ashita/plugins/*
+!/Ashita/plugins/sdk/
+
+# Old copies, hand-offs, scratch and design drops (kept locally)
+/ffxi-farplaneui-cmake/
+/handoff/
+/snatch/
+/incoming/
+/*.zip
+/*.exe
+/*.jpg
+/*.png
+*.log
+
+# Editor / OS
+.vs/
+*.user
+Thumbs.db
+desktop.ini
+
+# Release packages (zips and checksums are uploaded, not committed)
+/release/
+*.obj

@@ -1,0 +1,48 @@
+# Builds FarplaneUI (x86 Release, /W4 /WX) and runs every test on a clean Windows machine: tools/check.ps1, the same
+# check the pre-commit hook runs. The Ashita SDK headers and libraries are in the repo (Ashita/plugins/sdk).
+name: CI
+
+on:
+  push:
+    branches: [main, 'release-*']
+  pull_request:
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # windows-2022 carries Visual Studio 2022 with the x86 MSVC tools, CMake and Ninja.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      ASHITA4_SDK_PATH: ${{ github.workspace }}\Ashita\plugins\sdk
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: PyYAML (for the phoenix_yaml test)
+        run: python -m pip install --disable-pip-version-check pyyaml
+
+      - name: Build and test
+        shell: pwsh
+        run: ./tools/check.ps1
+
+  analyze:
+    # MSVC code analysis (/analyze) on FarplaneUI's own code: tools/analyze.ps1 -Gate fails on any finding. A separate
+    # job so a finding doesn't hide the build and test result, and the other way round.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      ASHITA4_SDK_PATH: ${{ github.workspace }}\Ashita\plugins\sdk
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build with /analyze
+        shell: pwsh
+        run: ./tools/analyze.ps1 -Gate

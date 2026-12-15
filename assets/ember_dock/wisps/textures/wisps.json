@@ -1,0 +1,40 @@
+{
+  "frames": 8,
+  "fps": 10,
+  "rim_radius": 0.86,
+  "variants": [
+    "violet",
+    "ember",
+    "teal",
+    "white"
+  ],
+  "files": {
+    "wisp_sheet": [
+      512,
+      64
+    ],
+    "wisp_trail": [
+      128,
+      32
+    ],
+    "wisp_mote": [
+      32,
+      32
+    ],
+    "ring_base": [
+      512,
+      512
+    ],
+    "ring_runes": [
+      512,
+      512
+    ],
+    "ring_inner": [
+      512,
+      512
+    ]
+  },
+  "alpha": "straight (pm/ = premultiplied)",
+  "default_variant": "ember",
+  "note": " Unified style: default variant is ember; intensity is multiplied by kWorld.gain (0.75) and combat-quiet alphas. violet/teal/white remain selectable."
+}

@@ -1,0 +1,5 @@
+{
+    "cmake.useCMakePresets": "always",
+    "cmake.defaultConfigurePresetName": "x86-Release",
+    "cmake.defaultBuildPresetName": "x86-Release"
+}

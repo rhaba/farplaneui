@@ -1,0 +1,103 @@
+{
+  "glyphs": {
+    "kage": {
+      "char": "影",
+      "meaning": "shadow"
+    },
+    "shinobi": {
+      "char": "忍",
+      "meaning": "shinobi"
+    },
+    "semi": {
+      "char": "蝉",
+      "meaning": "cicada (utsusemi)"
+    },
+    "utsu": {
+      "char": "空",
+      "meaning": "empty/sky (utsu-semi)"
+    },
+    "mi": {
+      "char": "身",
+      "meaning": "body (bunshin)"
+    },
+    "bun": {
+      "char": "分",
+      "meaning": "split (bunshin)"
+    },
+    "ichi": {
+      "char": "壱",
+      "meaning": "1"
+    },
+    "ni": {
+      "char": "弐",
+      "meaning": "2"
+    },
+    "san": {
+      "char": "参",
+      "meaning": "3"
+    },
+    "yon": {
+      "char": "四",
+      "meaning": "4"
+    },
+    "go": {
+      "char": "伍",
+      "meaning": "5"
+    }
+  },
+  "sets": {
+    "shinobi": [
+      "kage",
+      "shinobi",
+      "semi",
+      "utsu",
+      "mi"
+    ],
+    "kage": [
+      "kage",
+      "kage",
+      "kage",
+      "kage",
+      "kage"
+    ],
+    "count": [
+      "ichi",
+      "ni",
+      "san",
+      "yon",
+      "go"
+    ],
+    "bunshin": [
+      "kage",
+      "bun",
+      "mi",
+      "utsu",
+      "semi"
+    ]
+  },
+  "default_set": "shinobi",
+  "variants": [
+    "native",
+    "ember",
+    "indigo",
+    "unified"
+  ],
+  "default_variant": "unified",
+  "sizes": {
+    "glyph": [
+      64,
+      128
+    ],
+    "flipbook_frames": 8,
+    "mote": [
+      32,
+      64
+    ],
+    "sigil": [
+      256,
+      512
+    ]
+  },
+  "font": "Yuji Syuku (SIL OFL 1.1) - glyph shapes only, baked",
+  "note": "Unified style: default_variant is `unified` (alloy-brass edge, ember bloom). native/ember/indigo remain selectable. Shinobi-set glyphs (kage, shinobi, semi, utsu, mi) and their inkin/dissolve strips are the approved styleboard art; bun + count glyphs, mote and sigil were generated with the same KANJI_UNIFIED tokens."
+}

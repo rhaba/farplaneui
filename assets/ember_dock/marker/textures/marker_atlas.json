@@ -1,0 +1,155 @@
+{
+  "about": "FarplaneUI Dune shield marker. Straight (non-premultiplied) RGBA. @2x when UI scale >= 1.5.",
+  "grid": {
+    "panel_cols": 2,
+    "panel_rows": 6,
+    "glint_row_step_v": 0.16666666666666666
+  },
+  "tinted": {
+    "blue": {
+      "panel": {
+        "1x": "blue/panel.png",
+        "2x": "blue/panel@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      },
+      "facet": {
+        "1x": "blue/facet.png",
+        "2x": "blue/facet@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      },
+      "glint": {
+        "1x": "blue/glint.png",
+        "2x": "blue/glint@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      }
+    },
+    "amber": {
+      "panel": {
+        "1x": "amber/panel.png",
+        "2x": "amber/panel@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      },
+      "facet": {
+        "1x": "amber/facet.png",
+        "2x": "amber/facet@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      },
+      "glint": {
+        "1x": "amber/glint.png",
+        "2x": "amber/glint@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      }
+    },
+    "white": {
+      "panel": {
+        "1x": "white/panel.png",
+        "2x": "white/panel@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      },
+      "facet": {
+        "1x": "white/facet.png",
+        "2x": "white/facet@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      },
+      "glint": {
+        "1x": "white/glint.png",
+        "2x": "white/glint@2x.png",
+        "size": [
+          256,
+          256
+        ]
+      }
+    }
+  },
+  "shared": {
+    "scanroll": {
+      "1x": "scanroll.png",
+      "2x": "scanroll@2x.png",
+      "size": [
+        64,
+        256
+      ],
+      "wrap": "v"
+    },
+    "sweep": {
+      "1x": "sweep.png",
+      "2x": "sweep@2x.png",
+      "size": [
+        32,
+        256
+      ],
+      "band_center_v": 0.5
+    },
+    "ripple": {
+      "1x": "ripple.png",
+      "2x": "ripple@2x.png",
+      "size": [
+        256,
+        256
+      ]
+    },
+    "brass_corner": {
+      "1x": "brass_corner.png",
+      "2x": "brass_corner@2x.png",
+      "size": [
+        64,
+        64
+      ],
+      "orientation": "top-left"
+    },
+    "brass_stud": {
+      "1x": "brass_stud.png",
+      "2x": "brass_stud@2x.png",
+      "size": [
+        32,
+        32
+      ]
+    },
+    "flicker": {
+      "1x": "flicker.png",
+      "size": [
+        256,
+        8
+      ],
+      "note": "row 0 master, rows 1-7 per-face; CPU copy recommended"
+    }
+  },
+  "facet_uv": {
+    "apex": [
+      0.5,
+      0.0
+    ],
+    "base_left": [
+      0.0,
+      1.0
+    ],
+    "base_right": [
+      1.0,
+      1.0
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+# roll key, name, lucky, unlucky, effect - FROM MEMORY, VERIFY (e.g. BG-wiki Phantom Roll tables)
+chaos	Chaos Roll	lucky=4	unlucky=8	Atk	roll_chaos_16.png
+samurai	Samurai Roll	lucky=2	unlucky=6	Store TP	roll_samurai_16.png
+fighters	Fighter's Roll	lucky=5	unlucky=9	Dbl Atk	roll_fighters_16.png
+hunters	Hunter's Roll	lucky=4	unlucky=8	Acc	roll_hunters_16.png
+corsairs	Corsair's Roll	lucky=5	unlucky=9	EXP	roll_corsairs_16.png
+wizards	Wizard's Roll	lucky=5	unlucky=9	MAB	roll_wizards_16.png
+warlocks	Warlock's Roll	lucky=4	unlucky=8	M.Acc	roll_warlocks_16.png
+evokers	Evoker's Roll	lucky=5	unlucky=9	Refresh	roll_evokers_16.png
+tacticians	Tactician's Roll	lucky=5	unlucky=8	Regain	roll_tacticians_16.png
+rogues	Rogue's Roll	lucky=5	unlucky=9	Crit	roll_rogues_16.png

@@ -345,8 +345,9 @@ namespace farplaneui
             const platebb::Vec3 head{ent->GetLocalPositionX(i), ent->GetLocalPositionZ(i) - HeadHeight(ent, i, monster), ent->GetLocalPositionY(i)};
             if (name == nullptr || name[0] == '\0' || !mod::ProjectToScreen(ctx.camera, W, H, head.x, head.y, head.z, at))
                 continue;
-            // In the world (depth-tested) when the scene hook is up, else flat on the under-UI pass.
-            const platebb::Frame world = ctx.ring.hooked ? platebb::MakeFrame(ctx.camera.view, ctx.camera.proj, W, H, head, kPlatePull) : platebb::Frame{};
+            // In the world (depth-tested) when the scene hook is up or a scene copier has them drawn over the scene
+            // (worldring DrawFront), else flat on the under-UI pass.
+            const platebb::Frame world = ctx.ring.hooked || ctx.ring.front ? platebb::MakeFrame(ctx.camera.view, ctx.camera.proj, W, H, head, kPlatePull) : platebb::Frame{};
             auto emit = [&](const SpriteQuad& q) {
                 if (!world.ok)
                 {

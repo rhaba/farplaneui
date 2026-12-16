@@ -76,6 +76,19 @@ namespace farplaneui
         bool sceneCopied_{false};          // a scene-copying plugin is loaded (CheckSceneCopiers)
         unsigned long long copiersAt_{0}; // GetTickCount64 of the last check
         void SyncHooked(void);             // ctx.ring.hooked from enabled / faulted / installed / sceneCopied
+        // While a scene copier is loaded, DrawFront draws the target ring and quest pins over the finished scene. To
+        // depth-test them it draws them into an offscreen target the scene's size, against the scene's own depth
+        // buffer (held from the scene pass to DrawFront of the same frame), then blends that onto the screen.
+        IDirect3DSurface8* sceneDepth_{nullptr}; // AddRef'd in the scene pass, released by DrawFront
+        UINT sceneDepthW_{0}, sceneDepthH_{0};
+        D3DMULTISAMPLE_TYPE sceneDepthMs_{D3DMULTISAMPLE_NONE};
+        IDirect3DTexture8* offTex_{nullptr}; // the offscreen target (default pool: freed when the device is lost)
+        IDirect3DSurface8* offSurf_{nullptr};
+        UINT offW_{0}, offH_{0};
+        void ReleaseSceneDepth(void);
+        void ReleaseOffscreen(void);
+        auto EnsureOffscreen(UINT w, UINT h) -> bool;
+        std::string frontDepthNote_;       // last logged depth decision, so it is logged once per change
     };
 } // namespace farplaneui
 

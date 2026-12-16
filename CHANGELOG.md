@@ -3,6 +3,13 @@
 What changed in each version, newest first. The installer and the farplane.org guide show the current version's
 section under "What's new".
 
+## 3.31
+
+### Fixed
+
+- **Walls hide quest markers, nameplates and the target ring with Phoenix Lighting.** In 3.3, with the Phoenix
+  Lighting plugin loaded, they showed through walls. They're hidden behind walls again, and nameplate text stays sharp.
+
 ## 3.3
 
 ### Changed

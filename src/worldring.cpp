@@ -213,13 +213,20 @@ namespace farplaneui
     void WorldRingRenderer::SyncHooked(void)
     {
         if (ctx_ != nullptr)
-            ctx_->ring.hooked = renderprobe::SceneShown(renderprobe::Active(enabled_, faulted_, g_ring == this), sceneCopied_);
+        {
+            const bool active = renderprobe::Active(enabled_, faulted_, g_ring == this);
+            ctx_->ring.hooked = renderprobe::SceneShown(active, sceneCopied_);
+            ctx_->ring.front  = active && sceneCopied_;
+        }
     }
 
     void WorldRingRenderer::CheckSceneCopiers(void)
     {
         if (ctx_ == nullptr)
             return;
+        // Every frame: a lost device must not find the default-pool offscreen target alive when the game resets it.
+        if (offTex_ != nullptr && device_ != nullptr && device_->TestCooperativeLevel() != D3D_OK)
+            ReleaseOffscreen();
         const unsigned long long now = ::GetTickCount64();
         if (copiersAt_ != 0 && now - copiersAt_ < 1000)
             return;
@@ -251,11 +258,13 @@ namespace farplaneui
             NoteRing(ctx_, ownsSlot ? "SetRenderTarget restore failed; FarplaneUI stays loaded to forward calls." :
                 "SetRenderTarget is hooked on top of ours; FarplaneUI stays loaded so that hook keeps working.", false);
         }
+        ReleaseSceneDepth();
+        ReleaseOffscreen();
         if (stateBlock_ != 0 && device_ != nullptr)
             device_->DeleteStateBlock(stateBlock_);
         stateBlock_ = 0;
         if (ctx_ != nullptr)
-            ctx_->ring.hooked = false, ctx_->targetKnown = false;
+            ctx_->ring.hooked = false, ctx_->ring.front = false, ctx_->targetKnown = false;
         g_ring   = nullptr;
         g_vtable = nullptr;
         device_  = nullptr;
@@ -425,6 +434,22 @@ namespace farplaneui
         current->Release();
         if (!onScene)
             return;
+        ReleaseSceneDepth();
+        if (sceneCopied_) // hold the scene's depth buffer until DrawFront, for its depth test
+        {
+            IDirect3DSurface8* zs = nullptr;
+            if (SUCCEEDED(device_->GetDepthStencilSurface(&zs)) && zs != nullptr)
+            {
+                D3DSURFACE_DESC d{};
+                if (SUCCEEDED(zs->GetDesc(&d)))
+                {
+                    sceneDepth_ = zs, sceneDepthW_ = d.Width, sceneDepthH_ = d.Height, sceneDepthMs_ = d.MultiSampleType;
+                    zs = nullptr; // the reference is kept
+                }
+                if (zs != nullptr)
+                    zs->Release();
+            }
+        }
         drawing_ = true;
         const bool drew = Draw();
         drawing_        = false;
@@ -479,12 +504,55 @@ namespace farplaneui
             ProbeScope timing(profiling_, probe_, renderprobe::Shadows, ctx_->camera.frame);
             DrawShadows();
         }
-        if (ctx_->questPins.want)
+        if (ctx_->questPins.want && !sceneCopied_) // DrawFront draws them instead
             DrawQuestPins();
-        if (ctx_->worldSprites.want)
+        if (ctx_->worldSprites.want && !sceneCopied_) // DrawFront draws them instead
             DrawWorldSprites();
         ProbeScope timing(profiling_, probe_, renderprobe::Restore, ctx_->camera.frame);
         return SUCCEEDED(device_->ApplyStateBlock(stateBlock_)); // restore the captured game state
+    }
+
+    void WorldRingRenderer::ReleaseSceneDepth(void)
+    {
+        if (sceneDepth_ != nullptr)
+            sceneDepth_->Release();
+        sceneDepth_ = nullptr;
+    }
+
+    void WorldRingRenderer::ReleaseOffscreen(void)
+    {
+        if (offSurf_ != nullptr)
+            offSurf_->Release();
+        if (offTex_ != nullptr)
+            offTex_->Release();
+        offSurf_ = nullptr, offTex_ = nullptr, offW_ = offH_ = 0;
+    }
+
+    // The offscreen target at w x h. A default-pool texture: a lost device must not find it alive at Reset, so it is
+    // dropped as soon as the device reports it's lost (and made again once the device is back).
+    auto WorldRingRenderer::EnsureOffscreen(UINT w, UINT h) -> bool
+    {
+        if (device_->TestCooperativeLevel() != D3D_OK)
+        {
+            ReleaseOffscreen();
+            return false;
+        }
+        if (offTex_ != nullptr && offW_ == w && offH_ == h)
+            return true;
+        ReleaseOffscreen();
+        if (FAILED(device_->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &offTex_)) || offTex_ == nullptr)
+        {
+            offTex_ = nullptr;
+            return false;
+        }
+        if (FAILED(offTex_->GetSurfaceLevel(0, &offSurf_)) || offSurf_ == nullptr)
+        {
+            offSurf_ = nullptr;
+            ReleaseOffscreen();
+            return false;
+        }
+        offW_ = w, offH_ = h;
+        return true;
     }
 
     // Screen-space draw: each vertex is projected here (the scene's view * projection onto the back buffer)
@@ -492,31 +560,68 @@ namespace farplaneui
     // game's transforms and viewport are never touched; only the few states set here are saved and put back.
     void WorldRingRenderer::DrawFront(void)
     {
+        // The scene's depth buffer is held only until here, every way out.
+        struct DepthRelease
+        {
+            WorldRingRenderer* self;
+            ~DepthRelease() { self->ReleaseSceneDepth(); }
+        } depthRelease{this};
         if (!renderprobe::Active(enabled_, faulted_, g_ring == this) || device_ == nullptr || ctx_ == nullptr || drawing_)
             return;
-        // A plugin copies the scene, so the ring drawn in the 3D pass would never show: build the same ring here,
-        // over the finished scene (no depth test, so the target and terrain don't hide it).
-        bool ringFront = false;
+        // A plugin copies the scene, so the ring and quest pins drawn in the 3D pass would never show: build them
+        // here as their own batch (world space), drawn over the finished scene.
+        static std::vector<Vertex> ringTris;
+        static std::vector<SpriteTri> pinTris;
+        ringTris.clear();
+        pinTris.clear();
         if (sceneCopied_ && ctx_->ring.want)
         {
-            if (g_frontFrame != ctx_->camera.frame)
-            {
-                g_front.clear();
-                g_texFront.clear();
-                g_frontFrame = ctx_->camera.frame;
-            }
-            g_capture = &g_front;
+            g_capture = &ringTris;
             DrawRing();
             g_capture = nullptr;
-            ringFront = true;
+        }
+        if (sceneCopied_ && ctx_->questPins.want)
+        {
+            // The same camera-facing square DrawQuestPins makes, as two textured triangles.
+            const auto& cv = ctx_->camera.view;
+            const float rx = cv._11, ry = cv._21, rz = cv._31, ux = cv._12, uy = cv._22, uz = cv._32;
+            for (const auto& pin : ctx_->questPins.pins)
+            {
+                if (pin.tex == nullptr || pin.height < 0.05f)
+                    continue;
+                const float hw = pin.height * 0.5f, h = pin.height;
+                const TVert bl{pin.x - rx * hw, pin.y - ry * hw, pin.z - rz * hw, 0xFFFFFFFFu, 0, 1};
+                const TVert br{pin.x + rx * hw, pin.y + ry * hw, pin.z + rz * hw, 0xFFFFFFFFu, 1, 1};
+                const TVert tr{br.x + ux * h, br.y + uy * h, br.z + uz * h, 0xFFFFFFFFu, 1, 0};
+                const TVert tl{bl.x + ux * h, bl.y + uy * h, bl.z + uz * h, 0xFFFFFFFFu, 0, 0};
+                pinTris.push_back({bl, br, tr, pin.tex, 0, 0});
+                pinTris.push_back({bl, tr, tl, pin.tex, 0, 0});
+            }
+        }
+        // Nameplates too: two textured triangles per world quad (corners top-left, top-right, bottom-right, bottom-left).
+        static std::vector<SpriteTri> plateTris;
+        plateTris.clear();
+        if (sceneCopied_ && ctx_->worldSprites.want)
+        {
+            for (const auto& sp : ctx_->worldSprites.sprites)
+            {
+                if (sp.tex == nullptr)
+                    continue;
+                const auto& c = sp.corner;
+                const TVert tl{c[0][0], c[0][1], c[0][2], sp.color, 0, 0};
+                const TVert tr{c[1][0], c[1][1], c[1][2], sp.color, sp.u1, 0};
+                const TVert br{c[2][0], c[2][1], c[2][2], sp.color, sp.u1, sp.v1};
+                const TVert bl{c[3][0], c[3][1], c[3][2], sp.color, 0, sp.v1};
+                plateTris.push_back({tl, tr, br, sp.tex, 0, 0});
+                plateTris.push_back({tl, br, bl, sp.tex, 0, 0});
+            }
         }
         if (g_frontFrame != ctx_->camera.frame)
         {
             g_front.clear();
             g_texFront.clear();
-            return;
         }
-        if (g_front.empty() && g_texFront.empty())
+        if (g_front.empty() && g_texFront.empty() && ringTris.empty() && pinTris.empty() && plateTris.empty())
             return;
         ProbeScope timing(profiling_, probe_, renderprobe::Front, ctx_->camera.frame);
         float W = 0, H = 0;
@@ -534,6 +639,31 @@ namespace farplaneui
             g_texFront.clear();
             return;
         }
+        // Depth-test the ring and pins by drawing them offscreen against the scene's own depth buffer: the one bound
+        // now is the screen's, which holds nothing of the scene. Needs that buffer from this frame's scene pass, not
+        // multisampled (a multisampled target can't be blended back as a texture), and the offscreen target.
+        bool offscreen = false;
+        if (!ringTris.empty() || !pinTris.empty() || !plateTris.empty())
+        {
+            const char* why = nullptr;
+            if (sceneDepth_ == nullptr)
+                why = "no scene depth buffer this frame";
+            else if (sceneDepthMs_ != D3DMULTISAMPLE_NONE)
+                why = "the scene depth buffer is multisampled";
+            else if (!EnsureOffscreen(sceneDepthW_, sceneDepthH_))
+                why = "the offscreen target could not be made";
+            offscreen = why == nullptr;
+            char note[256];
+            ::sprintf_s(note, "Ring, quest pins and nameplates over the scene: screen %ux%u, scene depth %ux%u: %s%s.",
+                static_cast<unsigned>(W), static_cast<unsigned>(H), sceneDepthW_, sceneDepthH_,
+                offscreen ? "drawn offscreen against the scene's depth, then blended on" : "not depth-tested, ",
+                offscreen ? "" : why);
+            if (frontDepthNote_ != note)
+            {
+                frontDepthNote_ = note;
+                NoteRing(ctx_, note, false);
+            }
+        }
         struct Rhw
         {
             float x, y, z, rhw;
@@ -543,21 +673,30 @@ namespace farplaneui
         out.clear();
         const auto& v = ctx_->camera.view;
         const auto& p = ctx_->camera.proj;
-        auto project = [&](const Vertex& in, Rhw& o) -> bool {
-            const float vx = in.x * v._11 + in.y * v._21 + in.z * v._31 + v._41;
-            const float vy = in.x * v._12 + in.y * v._22 + in.z * v._32 + v._42;
-            const float vz = in.x * v._13 + in.y * v._23 + in.z * v._33 + v._43;
-            const float vw = in.x * v._14 + in.y * v._24 + in.z * v._34 + v._44;
+        // World point -> screen pixel. With depth, z and rhw are the point's own (z/w, 1/w) so the depth test and
+        // texture perspective are right; without, z 0 and rhw 1 as before (no depth test there).
+        auto toScreen = [&](float x, float y, float z, bool depth, float& sx, float& sy, float& sz, float& rhw) -> bool {
+            const float vx = x * v._11 + y * v._21 + z * v._31 + v._41;
+            const float vy = x * v._12 + y * v._22 + z * v._32 + v._42;
+            const float vz = x * v._13 + y * v._23 + z * v._33 + v._43;
+            const float vw = x * v._14 + y * v._24 + z * v._34 + v._44;
             const float cx = vx * p._11 + vy * p._21 + vz * p._31 + vw * p._41;
             const float cy = vx * p._12 + vy * p._22 + vz * p._32 + vw * p._42;
+            const float cz = vx * p._13 + vy * p._23 + vz * p._33 + vw * p._43;
             const float cw = vx * p._14 + vy * p._24 + vz * p._34 + vw * p._44;
             if (cw <= 0.01f)
                 return false; // behind the camera
             const float nx = cx / cw, ny = cy / cw;
             if (std::abs(nx) > 8.0f || std::abs(ny) > 8.0f)
                 return false;
-            o = {(nx + 1.0f) * 0.5f * W - 0.5f, (1.0f - ny) * 0.5f * H - 0.5f, 0.0f, 1.0f, in.color};
+            sx = (nx + 1.0f) * 0.5f * W - 0.5f, sy = (1.0f - ny) * 0.5f * H - 0.5f;
+            sz  = depth ? std::clamp(cz / cw, 0.0f, 1.0f) : 0.0f;
+            rhw = depth ? 1.0f / cw : 1.0f;
             return true;
+        };
+        auto project = [&](const Vertex& in, Rhw& o, bool depth = false) -> bool {
+            o.color = in.color;
+            return toScreen(in.x, in.y, in.z, depth, o.x, o.y, o.z, o.rhw);
         };
         for (size_t i = 0; i + 2 < g_front.size(); i += 3)
         {
@@ -568,7 +707,7 @@ namespace farplaneui
         g_front.clear();
         const bool plain     = !out.empty();
         const bool textured  = !g_texFront.empty();
-        if (!plain && !textured)
+        if (!plain && !textured && ringTris.empty() && pinTris.empty() && plateTris.empty())
             return;
 
         drawing_ = true;
@@ -584,16 +723,25 @@ namespace farplaneui
         UINT vb0Stride              = 0;
         device_->GetStreamSource(0, &vb0, &vb0Stride);
         const D3DRENDERSTATETYPE rsKeys[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_ALPHATESTENABLE,
-            D3DRS_CULLMODE, D3DRS_LIGHTING, D3DRS_FOGENABLE, D3DRS_STENCILENABLE, D3DRS_COLORWRITEENABLE};
+            D3DRS_CULLMODE, D3DRS_LIGHTING, D3DRS_FOGENABLE, D3DRS_STENCILENABLE, D3DRS_COLORWRITEENABLE, D3DRS_ZFUNC, D3DRS_ZBIAS};
         DWORD rs[std::size(rsKeys)]{};
         for (size_t i = 0; i < std::size(rsKeys); ++i)
             device_->GetRenderState(rsKeys[i], &rs[i]);
-        const D3DTEXTURESTAGESTATETYPE tsKeys[] = {D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_ALPHAOP, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV};
-        DWORD ts0[std::size(tsKeys)]{}, ts1Color = 0, ts1Alpha = 0;
+        const D3DTEXTURESTAGESTATETYPE tsKeys[] = {D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_ALPHAOP, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV,
+            D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER};
+        // Stage 1 (and 2, which ends the chain) take part only in the nameplates' masked draw.
+        const D3DTEXTURESTAGESTATETYPE ts1Keys[] = {D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_ALPHAOP, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2,
+            D3DTSS_TEXCOORDINDEX, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER};
+        DWORD ts0[std::size(tsKeys)]{}, ts1[std::size(ts1Keys)]{}, ts0Index = 0, ts2Color = 0, ts2Alpha = 0;
         for (size_t i = 0; i < std::size(tsKeys); ++i)
             device_->GetTextureStageState(0, tsKeys[i], &ts0[i]);
-        device_->GetTextureStageState(1, D3DTSS_COLOROP, &ts1Color);
-        device_->GetTextureStageState(1, D3DTSS_ALPHAOP, &ts1Alpha);
+        for (size_t i = 0; i < std::size(ts1Keys); ++i)
+            device_->GetTextureStageState(1, ts1Keys[i], &ts1[i]);
+        device_->GetTextureStageState(0, D3DTSS_TEXCOORDINDEX, &ts0Index);
+        device_->GetTextureStageState(2, D3DTSS_COLOROP, &ts2Color);
+        device_->GetTextureStageState(2, D3DTSS_ALPHAOP, &ts2Alpha);
+        IDirect3DBaseTexture8* tex1 = nullptr;
+        device_->GetTexture(1, &tex1);
 
         device_->SetPixelShader(0);
         device_->SetTexture(0, nullptr);
@@ -610,30 +758,27 @@ namespace farplaneui
         device_->SetRenderState(D3DRS_FOGENABLE, FALSE);
         device_->SetRenderState(D3DRS_STENCILENABLE, FALSE);
         device_->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0F);
-        if (plain)
-        {
+        auto drawPlain = [&](const std::vector<Rhw>& tris) {
             device_->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+            device_->SetTexture(0, nullptr);
             device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
             device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
             device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
             device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
             constexpr size_t kChunk = 3 * 8000;
-            for (size_t i = 0; i < out.size(); i += kChunk)
+            for (size_t i = 0; i < tris.size(); i += kChunk)
             {
-                const size_t cnt = std::min(kChunk, out.size() - i);
-                device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(cnt / 3), &out[i], sizeof(Rhw));
+                const size_t cnt = std::min(kChunk, tris.size() - i);
+                device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(cnt / 3), &tris[i], sizeof(Rhw));
             }
-            if (ringFront)
-                ctx_->ring.drawnFrame = ctx_->camera.frame; // the target module drops its dotted fallback
-        }
-        if (textured)
+        };
+        struct RhwT
         {
-            struct RhwT
-            {
-                float x, y, z, rhw;
-                D3DCOLOR color;
-                float u, v;
-            };
+            float x, y, z, rhw;
+            D3DCOLOR color;
+            float u, v;
+        };
+        auto drawTex = [&](const std::vector<SpriteTri>& list, bool depth) {
             device_->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
             device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
             device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
@@ -644,22 +789,10 @@ namespace farplaneui
             IDirect3DTexture8* bound = nullptr;
             int blend = -1, wrap = -1;
             auto projectT = [&](const TVert& in, RhwT& o) -> bool {
-                const float vx = in.x * v._11 + in.y * v._21 + in.z * v._31 + v._41;
-                const float vy = in.x * v._12 + in.y * v._22 + in.z * v._32 + v._42;
-                const float vz = in.x * v._13 + in.y * v._23 + in.z * v._33 + v._43;
-                const float vw = in.x * v._14 + in.y * v._24 + in.z * v._34 + v._44;
-                const float cx = vx * p._11 + vy * p._21 + vz * p._31 + vw * p._41;
-                const float cy = vx * p._12 + vy * p._22 + vz * p._32 + vw * p._42;
-                const float cw = vx * p._14 + vy * p._24 + vz * p._34 + vw * p._44;
-                if (cw <= 0.01f)
-                    return false;
-                const float nx = cx / cw, ny = cy / cw;
-                if (std::abs(nx) > 8.0f || std::abs(ny) > 8.0f)
-                    return false;
-                o = {(nx + 1.0f) * 0.5f * W - 0.5f, (1.0f - ny) * 0.5f * H - 0.5f, 0.0f, 1.0f, in.color, in.u, in.v};
-                return true;
+                o.color = in.color, o.u = in.u, o.v = in.v;
+                return toScreen(in.x, in.y, in.z, depth, o.x, o.y, o.z, o.rhw);
             };
-            for (const SpriteTri& tri : g_texFront)
+            for (const SpriteTri& tri : list)
             {
                 RhwT q[3];
                 if (!projectT(tri.a, q[0]) || !projectT(tri.b, q[1]) || !projectT(tri.c, q[2]) || tri.tex == nullptr)
@@ -683,16 +816,217 @@ namespace farplaneui
                 }
                 device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, q, sizeof(RhwT));
             }
-            g_texFront.clear();
+        };
+        if (plain)
+            drawPlain(out);
+        if (textured)
+            drawTex(g_texFront, false);
+        g_texFront.clear();
+
+        // The ring and quest pins (scene copier loaded). Offscreen: depth-tested like the 3D pass (the scene's depth
+        // function, no depth write; the ring with a small bias against the ground, the pins with none), then the
+        // target is blended onto the screen. Otherwise straight onto the screen with no depth test.
+        static std::vector<Rhw> ringOut;
+        auto drawRingAndPins = [&](bool depth) {
+            ringOut.clear();
+            for (size_t i = 0; i + 2 < ringTris.size(); i += 3)
+            {
+                Rhw t[3];
+                if (project(ringTris[i], t[0], depth) && project(ringTris[i + 1], t[1], depth) && project(ringTris[i + 2], t[2], depth))
+                    ringOut.insert(ringOut.end(), t, t + 3);
+            }
+            device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            device_->SetRenderState(D3DRS_ZENABLE, depth ? D3DZB_TRUE : D3DZB_FALSE);
+            if (depth)
+                device_->SetRenderState(D3DRS_ZFUNC, ctx_->camera.zFunc);
+            if (!ringOut.empty())
+            {
+                device_->SetRenderState(D3DRS_ZBIAS, depth ? 4 : 0);
+                drawPlain(ringOut);
+                ctx_->ring.drawnFrame = ctx_->camera.frame; // the target module drops its dotted fallback
+            }
+            if (!pinTris.empty())
+            {
+                device_->SetRenderState(D3DRS_ZBIAS, 0);
+                drawTex(pinTris, depth);
+            }
+            device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+        };
+        // Nameplates. Text shrunk from the scene's size would blur, so offscreen they draw only as a visibility
+        // mask (white where the scene's depth lets them show); the text itself draws at the screen's own pixels,
+        // its alpha multiplied by that mask in a second texture stage.
+        static std::vector<Rhw> plateMask;
+        auto drawPlateMask = [&]() {
+            plateMask.clear();
+            auto corner = [&](const TVert& in, Rhw& o) {
+                o.color = 0xFFFFFFFFu;
+                return toScreen(in.x, in.y, in.z, true, o.x, o.y, o.z, o.rhw);
+            };
+            for (const SpriteTri& tri : plateTris)
+            {
+                Rhw t[3];
+                if (corner(tri.a, t[0]) && corner(tri.b, t[1]) && corner(tri.c, t[2]))
+                    plateMask.insert(plateMask.end(), t, t + 3);
+            }
+            device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+            device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+            device_->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+            device_->SetRenderState(D3DRS_ZFUNC, ctx_->camera.zFunc);
+            device_->SetRenderState(D3DRS_ZBIAS, 0);
+            if (!plateMask.empty())
+                drawPlain(plateMask);
+            device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+        };
+        auto drawPlates = [&](bool masked) {
+            device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+            device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            device_->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+            device_->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+            device_->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+            if (!masked)
+            {
+                drawTex(plateTris, false);
+                return;
+            }
+            struct RhwT2
+            {
+                float x, y, z, rhw;
+                D3DCOLOR color;
+                float u, v, mu, mv;
+            };
+            device_->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX2);
+            device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+            device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+            device_->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+            device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+            device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+            device_->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+            device_->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+            device_->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+            device_->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+            device_->SetTexture(1, offTex_);
+            device_->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+            device_->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
+            device_->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+            device_->SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+            device_->SetTextureStageState(1, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
+            device_->SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1);
+            device_->SetTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+            device_->SetTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+            device_->SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+            device_->SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+            device_->SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+            device_->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
+            device_->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+            auto corner = [&](const TVert& in, RhwT2& o) -> bool {
+                o.color = in.color, o.u = in.u, o.v = in.v;
+                if (!toScreen(in.x, in.y, in.z, false, o.x, o.y, o.z, o.rhw))
+                    return false;
+                o.mu = (o.x + 0.5f) / W, o.mv = (o.y + 0.5f) / H; // the same spot in the mask
+                return true;
+            };
+            IDirect3DTexture8* bound = nullptr;
+            for (const SpriteTri& tri : plateTris)
+            {
+                RhwT2 q[3];
+                if (!corner(tri.a, q[0]) || !corner(tri.b, q[1]) || !corner(tri.c, q[2]))
+                    continue;
+                if (tri.tex != bound)
+                {
+                    device_->SetTexture(0, tri.tex);
+                    bound = tri.tex;
+                }
+                device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, q, sizeof(RhwT2));
+            }
+            device_->SetTexture(1, nullptr);
+            device_->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+            device_->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+            device_->SetTexture(0, nullptr);
+        };
+
+        bool ringDone   = ringTris.empty() && pinTris.empty();
+        bool platesDone = plateTris.empty();
+        if (offscreen)
+        {
+            IDirect3DSurface8* rt0 = nullptr;
+            IDirect3DSurface8* zs0 = nullptr;
+            D3DVIEWPORT8 vp0{};
+            device_->GetRenderTarget(&rt0);
+            device_->GetDepthStencilSurface(&zs0);
+            device_->GetViewport(&vp0);
+            const float sw = W, sh = H;
+            auto intoOffscreen = [&]() -> bool {
+                if (rt0 == nullptr || FAILED(device_->SetRenderTarget(offSurf_, sceneDepth_)))
+                    return false;
+                device_->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000u, 1.0f, 0);
+                W = static_cast<float>(offW_), H = static_cast<float>(offH_); // project into the scene's pixels
+                return true;
+            };
+            auto backToScreen = [&]() {
+                W = sw, H = sh;
+                device_->SetRenderTarget(rt0, zs0); // back to the screen (and its depth)
+                device_->SetViewport(&vp0);
+            };
+            if (!ringDone && intoOffscreen())
+            {
+                drawRingAndPins(true);
+                backToScreen();
+                // Blend the target over the whole screen, stretched as the game stretches the scene. Its colour went
+                // in already multiplied by alpha, so it goes on with ONE / INVSRCALPHA.
+                const RhwT quad[6] = {
+                    {-0.5f, -0.5f, 0, 1, 0xFFFFFFFFu, 0, 0}, {W - 0.5f, -0.5f, 0, 1, 0xFFFFFFFFu, 1, 0}, {W - 0.5f, H - 0.5f, 0, 1, 0xFFFFFFFFu, 1, 1},
+                    {-0.5f, -0.5f, 0, 1, 0xFFFFFFFFu, 0, 0}, {W - 0.5f, H - 0.5f, 0, 1, 0xFFFFFFFFu, 1, 1}, {-0.5f, H - 0.5f, 0, 1, 0xFFFFFFFFu, 0, 1},
+                };
+                device_->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+                device_->SetTexture(0, offTex_);
+                device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+                device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+                device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+                device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+                device_->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+                device_->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+                device_->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+                device_->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+                device_->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+                device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+                device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+                device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+                device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, quad, sizeof(RhwT));
+                device_->SetTexture(0, nullptr);
+                ringDone = true;
+            }
+            if (!platesDone && intoOffscreen())
+            {
+                drawPlateMask();
+                backToScreen();
+                drawPlates(true);
+                platesDone = true;
+            }
+            if (rt0 != nullptr)
+                rt0->Release();
+            if (zs0 != nullptr)
+                zs0->Release();
         }
+        if (!ringDone)
+            drawRingAndPins(false);
+        if (!platesDone)
+            drawPlates(false);
 
         // Put it all back.
         for (size_t i = 0; i < std::size(rsKeys); ++i)
             device_->SetRenderState(rsKeys[i], rs[i]);
         for (size_t i = 0; i < std::size(tsKeys); ++i)
             device_->SetTextureStageState(0, tsKeys[i], ts0[i]);
-        device_->SetTextureStageState(1, D3DTSS_COLOROP, ts1Color);
-        device_->SetTextureStageState(1, D3DTSS_ALPHAOP, ts1Alpha);
+        for (size_t i = 0; i < std::size(ts1Keys); ++i)
+            device_->SetTextureStageState(1, ts1Keys[i], ts1[i]);
+        device_->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, ts0Index);
+        device_->SetTextureStageState(2, D3DTSS_COLOROP, ts2Color);
+        device_->SetTextureStageState(2, D3DTSS_ALPHAOP, ts2Alpha);
+        device_->SetTexture(1, tex1);
+        if (tex1 != nullptr)
+            tex1->Release();
         device_->SetTexture(0, tex0);
         if (tex0 != nullptr)
             tex0->Release();

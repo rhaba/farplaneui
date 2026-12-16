@@ -245,6 +245,8 @@ namespace farplaneui
         float pulseAge{-1.0f}, pulseHz{1.2f}, pulseGrow{0.25f};
         uint32_t drawnFrame{0xFFFFFFFFu}; // host: last frame the ring was drawn in 3D (0xFFFFFFFF = never)
         bool hooked{false};               // host: SetRenderTarget hook installed
+        bool front{false};                // host: a scene copier is loaded, so the ring, quest pins and nameplates draw over the
+                                          // finished scene (depth-tested when the scene's depth buffer allows)
     };
 
     // Utsusemi shadows around the player, requested by the shadows module and drawn inside the 3D scene

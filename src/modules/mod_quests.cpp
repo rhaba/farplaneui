@@ -737,7 +737,7 @@ namespace farplaneui
             if (dist < 0.05f || dist > 30.0f)
                 continue;
             const float head = std::clamp(ent->GetModelSize(i) * 1.15f, 2.0f, 4.5f);
-            if (ctx.ring.hooked && ctx.questPins.pins.size() < 64)
+            if ((ctx.ring.hooked || ctx.ring.front) && ctx.questPins.pins.size() < 64)
             {
                 if (IDirect3DTexture8* tex = icon(stemIt->second); tex != nullptr)
                 {

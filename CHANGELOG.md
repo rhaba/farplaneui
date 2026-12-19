@@ -3,6 +3,13 @@
 What changed in each version, newest first. The installer and the farplane.org guide show the current version's
 section under "What's new".
 
+## 3.33
+
+### Fixed
+
+- **The minimap and compass show the right grid square.** They could be one letter or number too high, such as I-8 when
+  the game's map put you in H-8.
+
 ## 3.32
 
 ### Changed

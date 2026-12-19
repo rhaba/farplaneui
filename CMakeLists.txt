@@ -190,6 +190,14 @@ if (MSVC)
 endif()
 add_test(NAME timergroup COMMAND test_timergroup)
 
+add_executable(test_mapgrid EXCLUDE_FROM_ALL "tools/test_mapgrid.cpp")
+target_include_directories(test_mapgrid PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_features(test_mapgrid PRIVATE cxx_std_17)
+if (MSVC)
+    target_compile_options(test_mapgrid PRIVATE /W4 /WX /utf-8)
+endif()
+add_test(NAME mapgrid COMMAND test_mapgrid)
+
 add_executable(test_pointsmath EXCLUDE_FROM_ALL "tools/test_pointsmath.cpp")
 target_include_directories(test_pointsmath PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(test_pointsmath PRIVATE cxx_std_17)
@@ -482,6 +490,7 @@ set(${ASHITA_PROJECT_NAME}_src
     "src/timergroup.hpp"
     "src/phtimers.hpp"
     "src/pointsmath.hpp"
+    "src/mapgrid.hpp"
     "src/aggrocolor.hpp"
     "src/modules/mod_native.cpp"
     "src/modules/mod_target.cpp"

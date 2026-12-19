@@ -25,6 +25,7 @@
 #include "../rendered.hpp"
 #include "../ember.hpp"
 #include "../lockbits.hpp"
+#include "../mapgrid.hpp"
 #include "../ember_rail.h"
 
 #include <algorithm>
@@ -919,14 +920,10 @@ namespace farplaneui
             };
             float px = 0, py = 0;
             toTexel(x, y, px, py);
-            // Map grid square for the clock: 32-texel squares on the 512 map, columns A.., rows 1.. (e.g. H-10).
+            // Map grid square for the clock and compass (e.g. H-10).
             ctx.mapGrid.clear();
             if (gameMap && tw > 0 && th > 0)
-            {
-                const int col = static_cast<int>(std::floor(px * 512.0f / tw / 32.0f)), row = static_cast<int>(std::floor(py * 512.0f / th / 32.0f)) + 1;
-                if (col >= 0 && col < 26 && row >= 1)
-                    ctx.mapGrid = std::string(1, static_cast<char>('A' + col)) + "-" + std::to_string(row);
-            }
+                ctx.mapGrid = mapgrid::Square(px * 512.0f / tw, py * 512.0f / th);
             if (ctx.white != nullptr)
                 ui::ImageAt(gui, ctx.white, mapPos, ImVec2(mapSide, mapSide), ImVec2(0, 0), ImVec2(1, 1), art::navy, 0.6f);
             if (map != nullptr && tw > 0 && th > 0)

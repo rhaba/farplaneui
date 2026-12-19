@@ -49,6 +49,8 @@ namespace farplaneui
         auto UnderUi(void) const -> bool { return maskLayer != "over_ui"; }
 
         void Load(host::Core* core);
+        // Drops Ashita's copy of the settings and reads the file again. Saves don't update that copy (cfgrecorder.hpp).
+        static auto Refresh(host::Config* cfg) -> bool;
         void Save(host::Config* cfg) const; // values only; plugin::SaveAll queues the file write
         void Clamp(void);
     };

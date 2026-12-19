@@ -149,6 +149,37 @@ namespace farplaneui
         gui->End();
     }
 
+    void MaskModule::ThemeSetting(cfg::Grid& g, Context& ctx)
+    {
+        const char* names[kThemeCount]{};
+        for (int i = 0; i < kThemeCount; ++i)
+            names[i] = kThemes[i].name;
+        int t = theme;
+        if (g.Choice("Theme", "Colour theme used by every FarplaneUI window.", t, names, kThemeCount))
+        {
+            SetTheme(t);
+            ctx.MarkDirty();
+        }
+    }
+
+    void MaskModule::ResetLayoutSetting(cfg::Grid& g, Context& ctx)
+    {
+        // Two clicks: the first arms it for a few seconds (the button reads Confirm), the second resets.
+        const double now   = static_cast<double>(::GetTickCount64()) / 1000.0;
+        const bool armed   = now < resetArmedUntil_;
+        if (g.Button("Reset layout", "Every panel shown, docked as it ships and back in its place, and the layout editor's moves undone. "
+                                     "Theme, colours and other settings stay. Also /fpui reset layout.", armed ? "Confirm" : "Reset"))
+        {
+            if (armed)
+            {
+                ctx.resetLayout  = true;
+                resetArmedUntil_ = 0.0;
+            }
+            else
+                resetArmedUntil_ = now + kResetConfirmSeconds;
+        }
+    }
+
     void MaskModule::RenderSettings(Context& ctx, host::Gui* gui)
     {
         auto& s      = settings;
@@ -160,15 +191,6 @@ namespace farplaneui
         {
             changed |= g.Toggle("Enabled", "Show the UI mask band across the bottom of the screen.", s.enabled);
             g.Toggle("Setup outline", "Outline the band edges while adjusting the layout.", mask.setup_);
-            const char* names[kThemeCount]{};
-            for (int i = 0; i < kThemeCount; ++i)
-                names[i] = kThemes[i].name;
-            int t = theme;
-            if (g.Choice("Theme", "Colour theme used by every FarplaneUI window.", t, names, kThemeCount))
-            {
-                SetTheme(t);
-                changed = true;
-            }
             bool under = s.UnderUi();
             if (g.Toggle("Under the game UI", "Draw the band beneath the game's own interface instead of over it.", under))
             {
@@ -177,20 +199,6 @@ namespace farplaneui
             }
             changed |= g.Toggle("Hide in cutscenes", "Hide the band and panels during cutscenes (while the game hides its own interface). Talking to NPCs keeps the UI up.", s.hideInCutscenes);
             changed |= g.Toggle("Hide on the map", "Hide FarplaneUI while the zone map (/map) or a full region map is open, so the dock does not cover it.", s.hideOnMap);
-            // Two clicks: the first arms it for a few seconds (the button reads Confirm), the second resets.
-            const double now   = static_cast<double>(::GetTickCount64()) / 1000.0;
-            const bool armed   = now < resetArmedUntil_;
-            if (g.Button("Reset layout", "Every panel shown, docked as it ships and back in its place, and the layout editor's moves undone. "
-                                         "Theme, colours and other settings stay. Also /fpui reset layout.", armed ? "Confirm" : "Reset"))
-            {
-                if (armed)
-                {
-                    ctx.resetLayout  = true;
-                    resetArmedUntil_ = 0.0;
-                }
-                else
-                    resetArmedUntil_ = now + kResetConfirmSeconds;
-            }
             break;
         }
         case 2: // Size

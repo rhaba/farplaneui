@@ -672,6 +672,10 @@ namespace farplaneui
         gate.space = c->keySpace_;
         gate.slash = c->keySlash_;
         const auto opened = chatinput::OnClosed(key, gate);
+        if (!key.up && !key.repeat && chatinput::IsMode(chatinput::Opening(key, false, false)))
+            TraceLine("chord Ctrl+%c -> %s (addon=%d gameBar=%d textField=%d menu=\"%s\")", static_cast<char>(key.vk),
+                opened.open != chatinput::Open::None ? "opened" : "left alone", gate.addonOwns ? 1 : 0, gate.gameBarOpen ? 1 : 0,
+                gate.textField ? 1 : 0, mod::TopMenuName().c_str());
         if (opened.open != chatinput::Open::None)
         {
             c->OpenInput(std::string(chatinput::OpenText(opened.open)));
@@ -1607,8 +1611,6 @@ namespace farplaneui
         if (cfg->GetInt32(alias, S, "fontStyleVer", 0) < 1)
         {
             fontFile_ = "Inter-Medium.ttf";
-            cfg->SetValue(alias, S, "fontFile", fontFile_.c_str());
-            ui::SetI(cfg, alias, S, "fontStyleVer", 1);
         }
         history_  = std::clamp(cfg->GetInt32(alias, S, "history", history_), 100, 20000);
         artFrame_ = cfg->GetBool(alias, S, "artFrame", artFrame_);

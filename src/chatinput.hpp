@@ -205,7 +205,8 @@ namespace farplaneui::chatinput
         bool addonOwns{false};   // another addon blocked the key first
         bool gameBarOpen{false}; // the game's own input bar is open
         bool textField{false};   // another ImGui text field is being typed into
-        bool gameMenu{false};    // a game menu is up (a macro book's name, a search): its keys are its own
+        bool gameMenu{false};    // a game menu is up: Space and / are its own. The Ctrl chords still open the line,
+                                 // since holding Ctrl can itself put up a menu (the macro bar)
         bool space{false};       // Space opens the line (setting)
         bool slash{false};       // / opens the line with a slash (setting)
     };
@@ -222,10 +223,10 @@ namespace farplaneui::chatinput
     inline auto OnClosed(const Key& k, const Gate& g) -> Opened
     {
         Opened r;
-        if (g.addonOwns || g.gameBarOpen || g.textField || g.gameMenu)
+        if (g.addonOwns || g.gameBarOpen || g.textField)
             return r;
         const auto o = Opening(k, g.space, g.slash);
-        if (o == Open::None)
+        if (o == Open::None || (g.gameMenu && !IsMode(o)))
             return r;
         r.block = true;
         if (!k.up && !(IsMode(o) && k.repeat))

@@ -61,6 +61,11 @@ namespace farplaneui
         user   = d.user;
     }
 
+    namespace cfg
+    {
+        class Grid; // cfgui.hpp
+    }
+
     class MaskModule final : public IModule
     {
     public:
@@ -81,6 +86,9 @@ namespace farplaneui
         void Band(float& top, float& bottom) const;
         void SetTheme(int index);
         void Report(Context& ctx) const;
+        // Rows on the host's Theme & Layout settings page.
+        void ThemeSetting(cfg::Grid& g, Context& ctx);
+        void ResetLayoutSetting(cfg::Grid& g, Context& ctx);
 
     private:
         // Settings' Reset layout: armed by the first click until this time (seconds), reset by the second.

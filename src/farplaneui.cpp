@@ -229,7 +229,8 @@ namespace farplaneui
 
     void plugin::LoadAll(void)
     {
-        mask_->settings.Load(core_); // creates/loads the ini file, reads [settings]
+        SharedIniWriter().Drain(5000); // a reload reads the file: let queued changes reach it first
+        mask_->settings.Load(core_);   // creates/loads the ini file, reads [settings]
         SharedIniWriter().SetPath(std::string(core_->GetInstallPath()) + "\\config\\farplaneui\\farplaneui.ini");
         const int t = FindTheme(mask_->settings.theme.c_str());
         mask_->theme  = t >= 0 ? t : kDefaultTheme;
@@ -267,8 +268,8 @@ namespace farplaneui
         auto* real = host::ConfigOf(core_);
         if (real == nullptr)
             return;
-        // Every value still goes to Ashita (SetValue); the recorder notes them, and the file is written once, off the
-        // render thread, by IniWriter. Ashita's own Save rewrote it a key at a time here: 12.9 s on a tester's PC.
+        // The recorder notes every value and the file is written once, off the render thread, by IniWriter. Nothing goes
+        // to Ashita: its Save and its SetValue each froze some PCs for seconds here (cfgrecorder.hpp).
         RecordingConfig recorder(real, kAlias);
         host::Config* cfg = &recorder;
         ui::SetF(cfg, kAlias, "layout", "chatWidth", chatWidth_);
@@ -292,15 +293,6 @@ namespace farplaneui
         ember::usab::host::Save(cfg, kAlias);
         mask_->settings.Save(cfg); // [settings]
         SharedIniWriter().Queue(recorder.Take());
-        if (perf_.on)
-        {
-            const uint32_t frame = ctx_.camera.frame;
-            if (recorder.getCalls > 0)
-                perf_.saveGet.Add(recorder.getSeconds, frame), perf_.saveGet.calls += recorder.getCalls - 1;
-            if (recorder.setCalls > 0)
-                perf_.saveSet.Add(recorder.setSeconds, frame), perf_.saveSet.calls += recorder.setCalls - 1;
-            perf_.saveUnchanged += recorder.unchanged;
-        }
         if (const std::string err = SharedIniWriter().TakeError(); !err.empty())
             Print("FarplaneUI: settings: " + err + " (will try again)");
     }
@@ -381,6 +373,12 @@ namespace farplaneui
         if (i == chatIndex_)
             chatHookReportPending_ = false;
         auto* cfg  = host::ConfigOf(core_);
+        if (cfg != nullptr)
+        {
+            SharedIniWriter().Drain(5000); // the module reads its settings from the file: let queued changes reach it
+            if (!Settings::Refresh(cfg))
+                return false; // defaults would be saved over the player's settings
+        }
         if (cfg != nullptr && !Guarded(i, "Load", nullptr, [&](bool) { modules_[i]->Load(cfg, kAlias); }))
             return false;
         if (!Guarded(i, "Initialize", nullptr, [&](bool) { modules_[i]->Initialize(ctx_); }))
@@ -1143,11 +1141,7 @@ namespace farplaneui
             for (const std::string& line : ember::usab::host::Command(sub, rest, &global))
                 Print(line);
             if (global)
-            {
-                if (core_ != nullptr && host::ConfigOf(core_) != nullptr)
-                    ember::usab::host::Save(host::ConfigOf(core_), kAlias);
-                MarkDirty();
-            }
+                MarkDirty(); // SaveAll saves these with the rest
             return true;
         }
         // /fpui mobdb calls the same window the target-bar book toggles (infoOpen_ in TargetBarModule).
@@ -1690,15 +1684,6 @@ namespace farplaneui
         add("mask-EndScene", perf_.endScene);
         add("early-Present", perf_.prePresent);
         add("settings-save", perf_.save);
-        // Inside settings-save: Ashita GetString / SetValue (calls = how many; avg / max are per save).
-        add("settings-save ashita-read", perf_.saveGet);
-        add("settings-save ashita-write", perf_.saveSet);
-        if (perf_.saveUnchanged > 0)
-        {
-            ::sprintf_s(b, "      settings-save unchanged values skipped=%u\r\n", perf_.saveUnchanged);
-            report += b;
-            perf_.saveUnchanged = 0;
-        }
         {
             const IniWriter::WriteStats w = SharedIniWriter().TakeStats();
             if (w.writes > 0)
@@ -1803,6 +1788,54 @@ namespace farplaneui
             p.worstGap * 1000.0, p.totalPresent * 1000.0 / frames, p.worstOurs * 1000.0);
         perfLastSummary_ = b + p.file;
         Print(perfLastSummary_);
+    }
+
+    // Settings > Theme & Layout: the looks every panel shares, and Reset layout.
+    void plugin::RenderThemeSettings(host::Gui* gui)
+    {
+        cfg::Grid g(gui, ctx_, "Theme & Layout");
+        g.Section("Colour theme");
+        mask_->ThemeSetting(g, ctx_);
+
+        g.Section("Ember Dock");
+        bool on = ember::On();
+        if (g.Toggle("Ember Dock", "One glass dock for the bottom modules (off: the classic framed panels). /fpui theme ember on|off", on))
+        {
+            ember::On() = on;
+            MarkDirty();
+        }
+        if (ember::On())
+        {
+            static constexpr const char* kLooks[] = {"Ember", "Modern"};
+            int look = static_cast<int>(ember::CurrentDockTheme());
+            if (g.Choice("Dock theme", "The dock's look: Ember's warm glass and brass, or Modern's deep blue glass, pale brass and crystal blue. /fpui theme ember|modern",
+                    look, kLooks, 2))
+            {
+                ApplyDockTheme(static_cast<ember::DockTheme>(look));
+                MarkDirty();
+            }
+            // This theme's text colours. Text defaults to the FFXI client's white.
+            static constexpr const char* kRoleLabels[] = {"Text colour", "Secondary text colour", "Hint colour"};
+            static constexpr const char* kRoleDescs[]  = {
+                "Names, values and headings on the dock and in Settings. Default: the FFXI client's white.",
+                "Labels and descriptions. Default: this theme's grey.",
+                "Hints and dim text. Default: this theme's dim grey."};
+            const ember::DockTheme cur = ember::CurrentDockTheme();
+            for (int r = 0; r < ember::kTextRoles; ++r)
+            {
+                const auto role = static_cast<ember::TextRole>(r);
+                if (g.Color(kRoleLabels[r], kRoleDescs[r], ember::TextSetting(cur, role), ember::TextDefault(cur, role), "Default"))
+                {
+                    ApplyDockTheme(cur);
+                    MarkDirty();
+                }
+            }
+        }
+        if (ember::On() && g.Slider("Dock height", "Height of the Ember dock in pixels at 1080p (scales with the screen).", ember::T().dockH, 140.0f, 600.0f, "%.0f"))
+            MarkDirty();
+
+        g.Section("Panel layout");
+        mask_->ResetLayoutSetting(g, ctx_);
     }
 
     // Settings > Performance: start / stop the logger, live numbers, recent logs.
@@ -2004,39 +2037,59 @@ namespace farplaneui
                 }
             ctx_.openSettingsFor = nullptr;
         }
-        // Settings pages in sidebar order: three groups (CFG1 tree nav), by module name. A module not listed
-        // goes under Tools; Performance (index == modules_.size()) is last.
+        // Settings pages in sidebar order, grouped by what they're for (CFG1 tree nav), by module name. "@" names are
+        // the host's own pages. A module not listed here goes last, under System, so list new ones.
         struct NavGroup
         {
             const char* title;
             std::vector<int> pages;
         };
-        static const char* const kHud[]   = {"mask", "chat", "minimap", "inventory", "equip", "native", "pad"};
-        static const char* const kParty[] = {"party", "target", "targetbar", "enemies", "castbar", "targetcast", "status", "alliance", "mobfx", "pbuffs",
-            "skillchain", "cor", "combattext", "shadows"};
-        static const char* const kTools[] = {"framefont", "recast", "compass", "dps", "cmdmenu", "bars", "notify", "points", "readycheck", "ticks", "quests", "tracker", "crankwatch", "gearswap", "fishbar", "keys"};
+        struct NavDef
+        {
+            const char* title;
+            std::vector<const char*> names;
+        };
+        static const NavDef kNav[] = {
+            {"LOOK & LAYOUT", {"@theme", "mask", "bars", "framefont", "native"}},
+            {"CHAT & ALERTS", {"chat", "@alerts", "notify"}},
+            {"CONTROLS", {"cmdmenu", "keys", "pad"}},
+            {"PARTY", {"party", "alliance", "pbuffs", "cor", "readycheck"}},
+            {"TARGETS & ENEMIES", {"target", "targetbar", "mobfx", "enemies", "nameplates"}},
+            {"COMBAT", {"castbar", "status", "recast", "ticks", "shadows", "skillchain", "combattext", "crankwatch", "dps"}},
+            {"GEAR & ITEMS", {"inventory", "equip", "items", "gearswap", "treasure", "loot"}},
+            {"MAP & WORLD", {"minimap", "compass", "world", "quests"}},
+            {"ACTIVITIES", {"tracker", "points", "craft", "fishbar"}},
+            {"SYSTEM", {"update", "@perf"}},
+        };
         const int perfPage   = static_cast<int>(modules_.size());
         const int alertsPage = perfPage + 1; // not a module: party death and the other banners
-        std::vector<NavGroup> nav{{"HUD LAYOUT", {}}, {"PARTY & COMBAT", {}}, {"TOOLS", {}}};
+        const int themePage  = perfPage + 2; // not a module: colour theme, Ember Dock, Reset layout
+        std::vector<NavGroup> nav;
         if (show_settings_window_) // only while the window is up (L1 / R1 and the sidebar use it)
         {
             std::vector<bool> placed(modules_.size(), false);
-            auto add = [&](NavGroup& grp, const char* const* names, size_t n) {
-                for (size_t k = 0; k < n; ++k)
+            for (const NavDef& def : kNav)
+            {
+                NavGroup& grp = nav.emplace_back(NavGroup{def.title, {}});
+                for (const char* name : def.names)
+                {
+                    if (name[0] == '@')
+                    {
+                        grp.pages.push_back(std::strcmp(name, "@theme") == 0 ? themePage : std::strcmp(name, "@alerts") == 0 ? alertsPage : perfPage);
+                        continue;
+                    }
                     for (size_t i = 0; i < modules_.size(); ++i)
-                        if (!placed[i] && modules_[i]->ShowInSettings() && std::strcmp(modules_[i]->Name(), names[k]) == 0)
+                        if (!placed[i] && modules_[i]->ShowInSettings() && std::strcmp(modules_[i]->Name(), name) == 0)
                             grp.pages.push_back(static_cast<int>(i)), placed[i] = true;
-            };
-            add(nav[0], kHud, std::size(kHud));
-            add(nav[1], kParty, std::size(kParty));
-            nav[1].pages.insert(nav[1].pages.begin(), alertsPage);
-            add(nav[2], kTools, std::size(kTools));
+                }
+            }
             for (size_t i = 0; i < modules_.size(); ++i)
                 if (!placed[i] && modules_[i]->ShowInSettings())
-                    nav[2].pages.push_back(static_cast<int>(i));
-            nav[2].pages.push_back(perfPage);
+                    nav.back().pages.push_back(static_cast<int>(i));
         }
         auto PageTitle = [&](int idx) -> const char* {
+            if (idx == themePage)
+                return "Theme & Layout";
             if (idx == alertsPage)
                 return "Alerts";
             if (idx == perfPage)
@@ -2082,10 +2135,11 @@ namespace farplaneui
         }
         const Palette& c = *ctx_.palette;
         ScopedTheme theme(gui, c);
-        settingsModule_ = std::clamp(settingsModule_, 0, alertsPage);
+        settingsModule_ = std::clamp(settingsModule_, 0, themePage);
         const bool alertsOn = settingsModule_ == alertsPage;
         const bool perfOn   = settingsModule_ == perfPage;
-        IModule* mod        = (alertsOn || perfOn) ? nullptr : modules_[static_cast<size_t>(settingsModule_)].get();
+        const bool themeOn  = settingsModule_ == themePage;
+        IModule* mod        = (alertsOn || perfOn || themeOn) ? nullptr : modules_[static_cast<size_t>(settingsModule_)].get();
         // The page drawn this frame: a sidebar click changes settingsModule_ before the content draws, so
         // the content uses this index (with `mod`), not settingsModule_ (Performance has no health_ entry).
         const size_t shownIdx = static_cast<size_t>(settingsModule_);
@@ -2213,6 +2267,8 @@ namespace farplaneui
                 cfg::NavFrame(padNav_);
                 if (alertsOn)
                     ember::usab::host::RenderAlertsSettings(ctx_, gui);
+                else if (themeOn)
+                    RenderThemeSettings(gui);
                 else if (shownMod != nullptr)
                 {
                     const size_t mi = shownIdx;
@@ -2230,42 +2286,7 @@ namespace farplaneui
                 if (mod == chat_ && settingsSection_ == 0)
                 {
                     cfg::Grid g(gui, ctx_);
-                    g.Section("Ember Dock");
-                    bool on = ember::On();
-                    if (g.Toggle("Ember Dock", "One glass dock for the bottom modules (off: the classic framed panels). /fpui theme ember on|off", on))
-                    {
-                        ember::On() = on;
-                        MarkDirty();
-                    }
-                    if (ember::On())
-                    {
-                        static constexpr const char* kLooks[] = {"Ember", "Modern"};
-                        int look = static_cast<int>(ember::CurrentDockTheme());
-                        if (g.Choice("Theme", "The dock's look: Ember's warm glass and brass, or Modern's deep blue glass, pale brass and crystal blue. /fpui theme ember|modern",
-                                look, kLooks, 2))
-                        {
-                            ApplyDockTheme(static_cast<ember::DockTheme>(look));
-                            MarkDirty();
-                        }
-                        // This theme's text colours. Text defaults to the FFXI client's white.
-                        static constexpr const char* kRoleLabels[] = {"Text colour", "Secondary text colour", "Hint colour"};
-                        static constexpr const char* kRoleDescs[]  = {
-                            "Names, values and headings on the dock and in Settings. Default: the FFXI client's white.",
-                            "Labels and descriptions. Default: this theme's grey.",
-                            "Hints and dim text. Default: this theme's dim grey."};
-                        const ember::DockTheme cur = ember::CurrentDockTheme();
-                        for (int r = 0; r < ember::kTextRoles; ++r)
-                        {
-                            const auto role = static_cast<ember::TextRole>(r);
-                            if (g.Color(kRoleLabels[r], kRoleDescs[r], ember::TextSetting(cur, role), ember::TextDefault(cur, role), "Default"))
-                            {
-                                ApplyDockTheme(cur);
-                                MarkDirty();
-                            }
-                        }
-                    }
-                    if (ember::On() && g.Slider("Dock height", "Height of the Ember dock in pixels at 1080p (scales with the screen).", ember::T().dockH, 140.0f, 600.0f, "%.0f"))
-                        MarkDirty();
+                    g.Section("Docked size");
                     float pct = chatWidth_ * 100.0f;
                     if (g.Slider("Docked width", "Chat panel width when docked, as a share of the screen.", pct, 15.0f, 80.0f, "%.0f%%"))
                     {

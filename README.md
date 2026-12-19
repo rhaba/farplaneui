@@ -100,7 +100,7 @@ the docked chat width. The mask's top edge is a clean rail, with no crest or cen
 | `/fpui` | Settings window (one tab per module) |
 | `/fpui status` / `save` | Load report / save now |
 | `/fpui on` `off` `lines <n>` `bottom <px\|auto>` `top <px>` `layer [under\|over]` `setup` `theme <name>` | UI mask |
-| `/fpui theme ember\|modern` | The dock's look (`[layout] dockTheme`, default **ember**; also Settings > Chat > Ember Dock > Theme). Modern: deeper blue glass, pale brass, crystal blue, orange / blue / teal HP / MP / TP. Art in `resources\farplaneui\modern_dock\` replaces Ember's piece by piece; `python tools/gen_modern_dock.py` makes it from Ember's chrome (glass, frames, tabs, buttons). `/fpui theme ember on\|off` still turns the dock on or off |
+| `/fpui theme ember\|modern` | The dock's look (`[layout] dockTheme`, default **ember**; also Settings > Theme & Layout > Ember Dock > Dock theme). Modern: deeper blue glass, pale brass, crystal blue, orange / blue / teal HP / MP / TP. Art in `resources\farplaneui\modern_dock\` replaces Ember's piece by piece; `python tools/gen_modern_dock.py` makes it from Ember's chrome (glass, frames, tabs, buttons). `/fpui theme ember on\|off` still turns the dock on or off |
 | `/fpui chat show\|hide\|dock\|undock\|lock\|unlock` | Chat window placement |
 | `/fpui chat hidenative [on\|off]` | Hide the game's own chat log (default **on**, see below) |
 | `/fpui chat ts [on\|off]`, `/fpui chat ts format [%H:%M:%S]` | Timestamps (strftime format) |
@@ -114,7 +114,7 @@ the docked chat width. The mask's top edge is a clean rail, with no crest or cen
 | `/fpui chat frame` | Toggle the art-kit frame |
 | `/fpui chat fkey [on\|off]` | Keep F (and numpad +) from the game's log (default **on**, see below) |
 | `/fpui chat expand` | Open or close the expanded log (what F then Enter does) |
-| `/fpui chat trace [on\|off]` | Chat trace to `logs\farplaneui_chat_trace.log`: F, numpad + and Enter, the input line's Enter / Escape paths, and each redirect step with its time. Never what you type (other keys are not written; a sent line is logged as its length). `enterlog` is the older name |
+| `/fpui chat trace [on\|off]` | Chat trace to `logs\farplaneui_chat_trace.log`: F, numpad + and Enter, the input line's Enter / Escape paths, the Ctrl+R / S / T / P / L chords (and why one was left alone), and each redirect step with its time. Never what you type (other keys are not written; a sent line is logged as its length). `enterlog` is the older name |
 | `/fpui dps kills [n\|reset\|on\|off\|party on\|off]` | Kill counter in the DPS meter (`[dps] kills_on`, default **on**; also the "Kill counter" setting and the side window's **Count** switch). `n` starts the count at n. Off stops counting and hides the count; the count is kept, and can't be changed until it is back on. `party on` counts your party's kills too |
 | `/fpui minimap ... zoom <x>` | Minimap |
 | `/fpui inventory bag <name>` | Toggle a tracked bag (inventory, safe, safe2, storage, locker, satchel, sack, case, wardrobe..wardrobe8) |

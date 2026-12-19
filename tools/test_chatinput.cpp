@@ -121,6 +121,12 @@ int main()
     Check(!OnClosed(Ctrl('S'), gameBar).block, "game input bar already open: the key is the game's");
     Check(!OnClosed(Ctrl('S'), field).block, "another text field is typing: the key is its");
     Check(!OnClosed(Press(kSpace), menu).block && OnClosed(Press(kSpace), menu).open == Open::None, "a game menu is up: Space is the menu's");
+    Check(!OnClosed(Press(kSlash), menu).block && OnClosed(Press(kSlash), menu).open == Open::None, "a game menu is up: / is the menu's");
+    const auto overMenu = OnClosed(Ctrl('R'), menu);
+    Check(overMenu.open == Open::Reply && overMenu.block, "Ctrl R replies with a game menu (the macro bar) up");
+    Gate menuField = menu;
+    menuField.gameBarOpen = true;
+    Check(!OnClosed(Ctrl('R'), menuField).block, "a menu's own text field keeps Ctrl R");
     Check(!OnClosed(Press('S'), on).block, "plain S is the game's");
     Check(!OnClosed(Press(kVkEnter), on).block, "Enter never opens the line");
     const auto held = OnClosed(Held(Ctrl('S')), on);

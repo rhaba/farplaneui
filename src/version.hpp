@@ -10,7 +10,7 @@ namespace farplaneui
 // ("Loaded plugin: FarplaneUI - Version: 0.12"). A three-part label does not
 // survive that print: returning 0.118 (meant as 0.11.8) was shown as 0.12,
 // while the chat lines still said v0.11.8. This double is the number Ashita shows.
-constexpr double kPluginVersion = 3.31;
+constexpr double kPluginVersion = 3.32;
 
 // Call sites format into char[8]. sprintf_s aborts when the text does not fit,
 // so a typo such as 10000.12 would take the game down on load. Two decimals

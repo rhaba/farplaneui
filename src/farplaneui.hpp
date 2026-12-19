@@ -99,8 +99,7 @@ namespace farplaneui
             renderprobe::Sample maskCall, endScene, prePresent, save, ingress, logWrite;
             // Parts of a settings save: Ashita reads, Ashita writes (one sample each); the usability layer per frame
             // (its session.ini save runs inside it).
-            renderprobe::Sample saveGet, saveSet, usability;
-            uint32_t saveUnchanged{0};
+            renderprobe::Sample usability;
             uint64_t packetBytes{0};
             uint16_t peakPacketId{0};
             // whole session
@@ -133,6 +132,7 @@ namespace farplaneui
             }
         };
         void ComputeEmberLayout(void);
+        void RenderThemeSettings(host::Gui* gui);
         void RenderPerfSettings(host::Gui* gui);
         std::vector<std::string> perfLogList_; // Performance page: the logs folder, listed every 2 s
         ULONGLONG perfLogListAt_{0};

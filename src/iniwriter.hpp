@@ -2,8 +2,8 @@
  * Farplane UI - writes farplaneui.ini on a background thread.
  *
  * Saving used to call IConfigurationManager::Save on the render thread, which rewrote the file once per key: 12.9 s
- * frozen on a tester's PC (see iniwrite.hpp). Now the settings go to Ashita in memory as before (SetValue, so Get*
- * reads see them at once) and the changed keys are queued here. A worker thread reads the file, merges every queued
+ * frozen on a tester's PC (see iniwrite.hpp). Now the changed keys are queued here, and nothing goes to Ashita
+ * (cfgrecorder.hpp). A worker thread reads the file, merges every queued
  * change in one pass (ini::Merge), writes a temporary file beside it and swaps it in. The game never waits on the
  * disk, except at unload, where Drain waits so nothing is lost.
  */

@@ -62,6 +62,19 @@ namespace farplaneui
             maskImage = "auto";
     }
 
+    auto Settings::Refresh(host::Config* cfg) -> bool
+    {
+        cfg->Delete(kAlias); // its entries in memory, not the file
+        // Antivirus or a sync client can hold the file for a moment, and settings that fail to load are saved as defaults.
+        for (int tries = 0; tries < 5; ++tries)
+        {
+            if (cfg->Load(kAlias, kFile))
+                return true;
+            ::Sleep(20);
+        }
+        return false;
+    }
+
     void Settings::Load(host::Core* core)
     {
         auto* cfg = host::ConfigOf(core);
@@ -69,7 +82,7 @@ namespace farplaneui
             return;
 
         EnsureFile(core);
-        if (!cfg->Load(kAlias, kFile))
+        if (!Refresh(cfg))
             return; // keep defaults
 
         const Settings d{};

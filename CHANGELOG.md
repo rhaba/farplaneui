@@ -3,6 +3,22 @@
 What changed in each version, newest first. The installer and the farplane.org guide show the current version's
 section under "What's new".
 
+## 3.32
+
+### Changed
+
+- **Settings are grouped by what they do.** The sidebar has ten groups, from Look & Layout to System, instead of three.
+  A new Theme & Layout page holds the colour theme, the Ember Dock options (they were in Chat) and Reset layout (it was
+  in Background & mask). Your saved settings stay as they are.
+
+### Fixed
+
+- **Ctrl+E and Ctrl+I freezes.** The first save after installing or updating FarplaneUI still handed every setting
+  Ashita hadn't seen to it one by one, hundreds of them after an install, and on some PCs that stopped the game for
+  seconds. Saving settings no longer goes through Ashita at all.
+- **Ctrl+R replies to a tell with a game menu up.** The key did nothing while the game had a menu open, and the macro
+  bar that Ctrl brings up can count as one. Ctrl+S, T, P and L work then too.
+
 ## 3.31
 
 ### Fixed

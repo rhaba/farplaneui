@@ -172,6 +172,16 @@ if (MSVC)
 endif()
 add_test(NAME iniwriter COMMAND test_iniwriter)
 
+# The real Ashita.h, no Ashita: checks that a settings save never calls Ashita.
+add_executable(test_cfgrecorder EXCLUDE_FROM_ALL "tools/test_cfgrecorder.cpp")
+target_include_directories(test_cfgrecorder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+ashita_sdk_attach(test_cfgrecorder)
+target_compile_definitions(test_cfgrecorder PRIVATE NOMINMAX)
+if (MSVC)
+    target_compile_options(test_cfgrecorder PRIVATE /W4 /utf-8 /EHa)
+endif()
+add_test(NAME cfgrecorder COMMAND test_cfgrecorder)
+
 add_executable(test_timergroup EXCLUDE_FROM_ALL "tools/test_timergroup.cpp")
 target_include_directories(test_timergroup PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(test_timergroup PRIVATE cxx_std_17)

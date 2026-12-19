@@ -226,10 +226,9 @@ void WriteKey(IAshitaCore* core, const char* alias, const char* section, const c
 {
     if (core == nullptr || section == nullptr || section[0] == '\0' || key == nullptr || key[0] == '\0' || value == nullptr)
         return;
-    if (auto* cfg = core->GetConfigurationManager(); cfg != nullptr && alias != nullptr && alias[0] != '\0')
-        cfg->SetValue(alias, section, key, value);
-    // To the file off the render thread, with everything else (iniwriter.hpp). WritePrivateProfileString here
-    // rewrote the file on the render thread for each key.
+    // To the file off the render thread, with everything else (iniwriter.hpp). Not to Ashita: SetValue takes ~20 ms a
+    // call on some PCs, and letting go of a dragged window makes four.
+    (void)alias;
     (void)flush;
     SharedIniWriter().Queue({{section, key, value}});
 }

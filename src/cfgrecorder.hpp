@@ -1,19 +1,17 @@
 /**
- * Farplane UI - an IConfigurationManager that passes every call to Ashita's and notes what is set for one alias.
+ * Farplane UI - an IConfigurationManager that notes what is set for one alias instead of passing it to Ashita.
  *
- * plugin::SaveAll hands this to every module's Save. A value Ashita already holds is not passed to it again: a save
- * after one window toggle calls Ashita's SetValue once, not ~680 times. Every value is noted for IniWriter, which drops
- * the ones the file already has and writes the rest in one pass off the render thread. Save itself is not passed on
- * (see iniwrite.hpp). The time spent in Ashita's GetString / SetValue is counted for the perf log, so a slow save
- * shows which part was slow.
+ * plugin::SaveAll hands this to every module's Save, then queues the noted values for IniWriter, which drops the ones
+ * the file already has and writes the rest in one pass off the render thread. Nothing set for our alias reaches
+ * Ashita: its SetValue takes ~20 ms a call on some PCs, and the first save after an install or update has hundreds of
+ * settings Ashita has never seen, which froze the game for seconds. So Ashita's copy is only what was last read from
+ * the file: drop it and Load again (Settings::Refresh) before reading settings back.
  */
 #pragma once
 
 #include "iniwrite.hpp"
 
 #include <Ashita.h>
-
-#include <Windows.h>
 
 #include <cstring>
 #include <string>
@@ -27,19 +25,7 @@ namespace farplaneui
         const char* alias_;
         std::vector<ini::Update> noted_;
 
-        static auto Now(void) -> double
-        {
-            LARGE_INTEGER f{}, c{};
-            ::QueryPerformanceFrequency(&f);
-            ::QueryPerformanceCounter(&c);
-            return static_cast<double>(c.QuadPart) / static_cast<double>(f.QuadPart);
-        }
-
     public:
-        // For the perf log: Ashita calls made and seconds spent in them, values left alone because they hadn't changed.
-        uint32_t getCalls{0}, setCalls{0}, unchanged{0};
-        double getSeconds{0}, setSeconds{0};
-
         RecordingConfig(IConfigurationManager* real, const char* alias) : real_(real), alias_(alias) {}
 
         auto Take(void) -> std::vector<ini::Update>
@@ -74,21 +60,7 @@ namespace farplaneui
                 real_->SetValue(alias, section, key, value);
                 return;
             }
-            const char* v = value != nullptr ? value : "";
-            noted_.push_back({section, key, v}); // IniWriter decides whether the file needs it
-            double t        = Now();
-            const char* cur = real_->GetString(alias, section, key);
-            getSeconds += Now() - t;
-            ++getCalls;
-            if (cur != nullptr && std::strcmp(cur, v) == 0)
-            {
-                ++unchanged;
-                return; // Ashita already holds it
-            }
-            t = Now();
-            real_->SetValue(alias, section, key, v);
-            setSeconds += Now() - t;
-            ++setCalls;
+            noted_.push_back({section, key, value != nullptr ? value : ""}); // IniWriter decides whether the file needs it
         }
 
         bool GetBool(const char* a, const char* s, const char* k, bool d) override { return real_->GetBool(a, s, k, d); }
